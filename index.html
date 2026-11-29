@@ -2124,6 +2124,68 @@ function calculateDistance(lat1, lon1, lat2, lon2) {
 
       if (typeof updateView === 'function') updateView();
     }
+
+    // [실시간 지명·주소 위치 검색 (Nominatim 지오코딩 연동)]
+    async function searchLocation() {
+      const inputEl = document.getElementById('location-search-input');
+      const query = inputEl ? inputEl.value.trim() : '';
+
+      if (!query) {
+        alert('검색할 지역명, 역명, 또는 주소를 입력해주세요. (예: 홍대입구역, 성수동)');
+        if (inputEl) inputEl.focus();
+        return;
+      }
+
+      try {
+        // 한국 내 주소/역명 검색 정확도를 높이기 위해 countrycodes=kr 옵션 적용
+        const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&countrycodes=kr&limit=1`;
+        const res = await fetch(url, {
+          headers: { 'Accept-Language': 'ko' }
+        });
+
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const results = await res.json();
+
+        if (!results || results.length === 0) {
+          alert(`'${query}'에 대한 위치 정보를 찾을 수 없습니다. 역명이나 동 이름으로 다시 검색해보세요.`);
+          return;
+        }
+
+        const newLat = parseFloat(results[0].lat);
+        const newLng = parseFloat(results[0].lon);
+
+        // 1. 중심 좌표(centerA) 갱신 및 지도 부드럽게 이동
+        centerA = [newLat, newLng];
+        if (typeof markerA !== 'undefined' && markerA) {
+          markerA.setLatLng(centerA);
+        }
+        map.flyTo(centerA, 16, { duration: 1.2 });
+
+        // 2. 우측 상단 지역명 타이틀 업데이트 (해당 엘리먼트가 있을 경우)
+        const regionTitleEl = document.getElementById('region-title') || document.querySelector('h2');
+        if (regionTitleEl && regionTitleEl.innerText.includes('일대')) {
+          regionTitleEl.innerText = `${query} 일대`;
+        }
+
+        // 3. 새 좌표 기준으로 상권 데이터 및 지도 레이어 전체 갱신
+        if (typeof updateView === 'function') {
+          updateView();
+        }
+      } catch (err) {
+        console.error('지오코딩 검색 오류:', err);
+        alert('위치 검색 중 네트워크 오류가 발생했습니다. 잠시 후 다시 시도해주세요.');
+      }
+    }
+
+    // XSS 방어용 HTML 이스케이프 유틸리티 (검색창·스냅샷 별칭·팝업 출력 시 적용)
+function escapeHTML(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
   </script>
 
   <!-- [국토부 실거래가 및 창업 손익분기점(BEP) 시뮬레이터 모달] -->
